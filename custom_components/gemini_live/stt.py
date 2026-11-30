@@ -1,10 +1,12 @@
 """Shared speech-to-text platform for realtime model providers."""
 
+import array
 import asyncio
 from collections.abc import AsyncIterable, Callable, Mapping
 import datetime
 import logging
 import struct
+import sys
 import time
 from uuid import uuid4
 from typing import Any
@@ -476,6 +478,35 @@ def _validate_tool_results(value: Any) -> Any:
 # ---------------------------------------------------------------------------
 
 
+# A whole utterance quieter than this (RMS as a share of full scale) is
+# treated as silence and not sent to the model as a turn. Live models tend to
+# "hear" words in silence, often in a random language. Matches the SILENT
+# label of _analyse_pcm below.
+SILENT_INPUT_RMS_PCT = 0.5
+
+
+class _PcmEnergy:
+    """Accumulate the RMS level of streamed 16-bit mono PCM."""
+
+    def __init__(self) -> None:
+        self._sum_squares = 0
+        self._samples = 0
+
+    def add(self, pcm: bytes) -> None:
+        samples = array.array("h")
+        samples.frombytes(pcm[: len(pcm) // 2 * 2])
+        if sys.byteorder == "big":
+            samples.byteswap()
+        self._sum_squares += sum(sample * sample for sample in samples)
+        self._samples += len(samples)
+
+    @property
+    def rms_pct(self) -> float:
+        if not self._samples:
+            return 0.0
+        return (self._sum_squares / self._samples) ** 0.5 / 32767 * 100
+
+
 def _analyse_pcm(pcm: bytes, sample_rate: int = 16000) -> str:
     """Return a one-line diagnostic string for a raw 16-bit signed mono PCM buffer."""
     num_samples = len(pcm) // 2
@@ -804,6 +835,7 @@ class LiveModelSTT(SpeechToTextEntity):
         audio_response_chunk_count = 0
         audio_response_bytes = 0
         audio_sent = False
+        silent_input = False
         sound_selected = False
         connection_closed = False
         last_response_activity = time.monotonic()
@@ -876,8 +908,9 @@ class LiveModelSTT(SpeechToTextEntity):
             )
 
             async def send_audio() -> None:
-                nonlocal audio_sent
+                nonlocal audio_sent, silent_input
                 try:
+                    input_energy = _PcmEnergy()
                     first_chunk = True
                     audio_buffer = bytearray()
                     diagnostics_enabled = _LOGGER.isEnabledFor(logging.DEBUG)
@@ -916,6 +949,7 @@ class LiveModelSTT(SpeechToTextEntity):
                                 turn_id,
                                 len(dispatch_chunk),
                             )
+                            input_energy.add(dispatch_chunk)
                             await session.send_audio(dispatch_chunk)
                             audio_sent = True
 
@@ -929,6 +963,7 @@ class LiveModelSTT(SpeechToTextEntity):
                             turn_id,
                             len(dispatch_chunk),
                         )
+                        input_energy.add(dispatch_chunk)
                         await session.send_audio(dispatch_chunk)
                         audio_sent = True
 
@@ -940,7 +975,21 @@ class LiveModelSTT(SpeechToTextEntity):
                             _analyse_pcm(b"".join(pcm_for_diag)),
                         )
 
-                    if audio_sent:
+                    if (
+                        audio_sent
+                        and not support_barge_in
+                        and input_energy.rms_pct < SILENT_INPUT_RMS_PCT
+                    ):
+                        # The activity is never closed, so the model does not
+                        # answer; the caller retires the session.
+                        silent_input = True
+                        _LOGGER.info(
+                            "[turn=%s] input is silence (RMS %.2f%% < %.2f%%); not sending it to the model",
+                            turn_id,
+                            input_energy.rms_pct,
+                            SILENT_INPUT_RMS_PCT,
+                        )
+                    elif audio_sent:
                         _LOGGER.debug("[turn=%s] signalling audio stream end", turn_id)
                         await session.end_audio()
                 except asyncio.CancelledError:
@@ -1416,7 +1465,7 @@ class LiveModelSTT(SpeechToTextEntity):
                             # closes the generator and emits STT_VAD_END to the
                             # remote satellite.
                             await send_task
-                elif not audio_sent:
+                elif not audio_sent or silent_input:
                     receive_task.cancel()
                     try:
                         await receive_task

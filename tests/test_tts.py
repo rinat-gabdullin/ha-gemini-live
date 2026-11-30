@@ -227,3 +227,64 @@ async def test_closing_tts_cancels_live_audio_and_message_drain() -> None:
     cancelled.assert_called_once()
     audio.interrupt()
     request.on_audio_interrupt.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_native_rate_stream_is_resampled_when_consumer_asks_for_16k() -> None:
+    """ESPHome satellites stream WAV over the API and require 16 kHz."""
+    audio = AudioStream()
+    entity = _make_tts(barge_in=False, audio=audio)
+    response = await entity.async_stream_tts_audio(
+        SimpleNamespace(
+            message_gen=_message_gen(),
+            options={"preferred_format": "wav", "preferred_sample_rate": 16000},
+        )
+    )
+    assert await anext(response.data_gen) == streaming_wav_header(16000)
+
+    # 7 samples at 24 kHz: two complete 3-sample groups plus one carried over.
+    pcm_24k = b"".join(int(v).to_bytes(2, "little", signed=True) for v in range(7))
+    await audio.add_chunk(pcm_24k[:5])  # split mid-sample on purpose
+    await audio.add_chunk(pcm_24k[5:])
+    audio.finish()
+    body = b"".join([chunk async for chunk in response.data_gen])
+
+    from custom_components.gemini_live.utils import resample_24k_to_16k
+
+    assert body == resample_24k_to_16k(pcm_24k[:12]) + resample_24k_to_16k(pcm_24k[12:])
+    assert len(body) // 2 == 5  # 7 samples * 2/3, rounded as the resampler does
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("requested", [None, 24000, 48000])
+async def test_native_rate_stream_is_untouched_otherwise(requested) -> None:
+    """Only a 16 kHz request triggers conversion; Core handles the rest."""
+    audio = AudioStream()
+    entity = _make_tts(barge_in=False, audio=audio)
+    options = {} if requested is None else {"preferred_sample_rate": requested}
+    response = await entity.async_stream_tts_audio(
+        SimpleNamespace(message_gen=_message_gen(), options=options)
+    )
+    assert await anext(response.data_gen) == streaming_wav_header(24000)
+    await audio.add_chunk(b"\x01\x02\x03\x04")
+    audio.finish()
+    assert [chunk async for chunk in response.data_gen] == [b"\x01\x02\x03\x04"]
+
+
+@pytest.mark.asyncio
+async def test_buffered_24k_wav_is_resampled_for_16k_consumer() -> None:
+    """A cached 24 kHz reply is converted for a consumer that asked for 16 kHz."""
+    entity = _make_tts(barge_in=False, audio=AudioStream())
+    store = TurnStore()
+    pcm_24k = b"\x00\x10" * 300
+    store.add_audio("-- gemini live --", pcm_to_wav(pcm_24k, 24000))
+    entity.hass.data[DOMAIN][entity.entry.entry_id][GEMINI_TURN_STORE_KEY] = store
+    response = await entity.async_stream_tts_audio(
+        SimpleNamespace(
+            message_gen=_message_gen(), options={"preferred_sample_rate": "16000"}
+        )
+    )
+    data = b"".join([chunk async for chunk in response.data_gen])
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        assert wav.getframerate() == 16000
+        assert wav.getnframes() == 200

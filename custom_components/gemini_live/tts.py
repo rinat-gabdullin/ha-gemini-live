@@ -39,7 +39,7 @@ from .const import (
     SUPPORTED_LANGUAGES,
 )
 from .runtime import AudioStream
-from .utils import pcm_to_wav, streaming_wav_header
+from .utils import PCM24kTo16kStreamResampler, pcm_to_wav, resample_24k_to_16k, streaming_wav_header
 
 # Live providers produce 24 kHz, 16-bit mono PCM.
 NATIVE_AUDIO_SAMPLE_RATE = 24000
@@ -181,6 +181,15 @@ class GeminiLiveTTS(TextToSpeechEntity):
             message += "".join([chunk async for chunk in request.message_gen])
             audio = turn_store.take_audio(message)
 
+        # Live models stream 24 kHz audio. A consumer that asked for 16 kHz
+        # (ESPHome satellites streaming WAV over the native API) rejects a
+        # 24 kHz stream, and this entity declares the preferred_* options as
+        # supported, so Core does not convert it. Convert here instead.
+        resample_to_16k = (
+            self._native_rate_output
+            and _requested_sample_rate(getattr(request, "options", None)) == 16000
+        )
+
         async def data_gen() -> AsyncGenerator[bytes]:
             if isinstance(audio, AudioStream):
 
@@ -203,12 +212,24 @@ class GeminiLiveTTS(TextToSpeechEntity):
                         on_audio_interrupt
                     )
                 try:
-                    yield streaming_wav_header(
-                        NATIVE_AUDIO_SAMPLE_RATE if self._native_rate_output else 16000
-                    )
-                    async with aclosing(audio.async_chunks()) as chunks:
-                        async for chunk in chunks:
-                            yield chunk
+                    if resample_to_16k:
+                        resampler = PCM24kTo16kStreamResampler()
+                        yield streaming_wav_header(16000)
+                        async with aclosing(audio.async_chunks()) as chunks:
+                            async for chunk in chunks:
+                                if converted := resampler.process(chunk):
+                                    yield converted
+                        if tail := resampler.flush():
+                            yield tail
+                    else:
+                        yield streaming_wav_header(
+                            NATIVE_AUDIO_SAMPLE_RATE
+                            if self._native_rate_output
+                            else 16000
+                        )
+                        async with aclosing(audio.async_chunks()) as chunks:
+                            async for chunk in chunks:
+                                yield chunk
                 finally:
                     if unsubscribe_interrupt is not None:
                         unsubscribe_interrupt()
@@ -224,12 +245,15 @@ class GeminiLiveTTS(TextToSpeechEntity):
                 yield header
                 yield pcm
                 return
+            if resample_to_16k:
+                buffered_audio = _wav_to_16k(buffered_audio)
             yield buffered_audio
 
         _LOGGER.warning(
-            "TTS: async_stream_tts_audio called | message=%r | streaming=%s",
+            "TTS: async_stream_tts_audio called | message=%r | streaming=%s | resample_to_16k=%s",
             message[:80] if message else "(none)",
             isinstance(audio, AudioStream),
+            resample_to_16k,
         )
         return TTSAudioResponse("wav", data_gen())
 
@@ -238,6 +262,33 @@ class GeminiLiveTTS(TextToSpeechEntity):
         # 16000 samples/sec * 2 bytes/sample * 1 sec = 32000 bytes of zero
         pcm_data = b"\x00" * 32000
         return pcm_to_wav(pcm_data, 16000)
+
+
+def _requested_sample_rate(options: dict[str, Any] | None) -> int | None:
+    """Return the sample rate the TTS consumer asked for, if any."""
+    value = (options or {}).get(ATTR_PREFERRED_SAMPLE_RATE)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _wav_to_16k(wav_bytes: bytes) -> bytes:
+    """Convert a buffered 24 kHz mono 16-bit WAV to 16 kHz; leave others as is."""
+    try:
+        with wave.open(io.BytesIO(wav_bytes), "rb") as wav:
+            if (
+                wav.getframerate() != NATIVE_AUDIO_SAMPLE_RATE
+                or wav.getnchannels() != 1
+                or wav.getsampwidth() != 2
+            ):
+                return wav_bytes
+            pcm = wav.readframes(wav.getnframes())
+    except (wave.Error, EOFError):
+        return wav_bytes
+    return pcm_to_wav(resample_24k_to_16k(pcm), 16000)
 
 
 class GPTRealtimeTTS(GeminiLiveTTS):

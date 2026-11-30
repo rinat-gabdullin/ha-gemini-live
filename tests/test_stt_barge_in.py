@@ -46,9 +46,9 @@ from homeassistant.const import CONF_LLM_HASS_API
 from homeassistant.core import Context
 from homeassistant.helpers.issue_registry import DATA_REGISTRY as DATA_ISSUE_REGISTRY
 
-AUDIO_A = b"\x01\x00" * 12
+AUDIO_A = b"\x00\x10" * 12  # non-silent: the STT stage drops silent input
 AUDIO_B = b"\x02\x00" * 12
-MIC_CHUNK = b"\x00\x00" * 3200
+MIC_CHUNK = b"\x00\x10" * 3200  # non-silent: the STT stage drops silent input
 EXTRA_MIC_CHUNKS = 2
 
 ENTITY_CLASSES = [GeminiLiveSTT, GPTRealtimeSTT]
@@ -121,7 +121,7 @@ class FakeConfig:
 class FakeIssueRegistry:
     """No-op issue registry so HA never constructs a real one."""
 
-    def async_delete(self, _domain: str, _issue_id: str) -> None:
+    def async_delete(self, _domain: str, _issue_id: str, **_kwargs: object) -> None:
         return None
 
 
@@ -1135,3 +1135,39 @@ async def test_no_speech_after_the_microphone_closed_is_not_an_error(entity_clas
     session.release_gate.set()
     result = await asyncio.wait_for(run_task, 5)
     assert result.result is SpeechResultState.SUCCESS and result.text is None
+
+
+SILENT_MIC_CHUNK = b"\x00\x00" * 3200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entity_class", [GeminiLiveSTT, GPTRealtimeSTT])
+async def test_silent_input_is_not_sent_as_a_turn(entity_class) -> None:
+    """Silence must not reach the model: it "hears" words in a random language."""
+    hass = FakeHass()
+    entity, _session_manager, turns = _make_entity(
+        hass, {"api_key": "k", CONF_SUPPORT_BARGE_IN: False}, entity_class
+    )
+    session = SilentSession(support_barge_in=False)
+    client = ScriptedClient(session)
+    _bind_client(entity, client)
+    mic = MicStream()
+    mic.put(SILENT_MIC_CHUNK)
+    mic.put(SILENT_MIC_CHUNK)
+    mic.close()
+
+    result = await asyncio.wait_for(
+        entity._async_run_audio_stream_sdk(
+            _metadata(), mic.chunks(), "k", "m", "v", "", False, False,
+            False, asyncio.Future(), "conversation-1", None,
+        ),
+        5,
+    )
+
+    assert result.result is SpeechResultState.SUCCESS
+    # The activity is never closed, so the provider is not asked to answer.
+    assert session.end_audio_count == 0
+    turn = turns.take_voice_turn("conversation-1", result.text)
+    assert turn is not None and turn.complete_conversation
+    assert turn.assistant_text == ""
+    assert client.close_count == 1

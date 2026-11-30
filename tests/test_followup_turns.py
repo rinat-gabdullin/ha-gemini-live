@@ -24,7 +24,7 @@ from test_stt_barge_in import (
 )
 
 # 9600 bytes of native 24 kHz PCM, larger than the stream buffer.
-LONG_AUDIO = b"\x01\x00" * 4800
+LONG_AUDIO = b"\x00\x10" * 4800  # non-silent: the STT stage drops silent input
 
 
 class LongReply(ScriptedSession):

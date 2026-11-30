@@ -4,6 +4,16 @@ All notable changes to Gemini Live for Home Assistant are documented here.
 
 ## Unreleased
 
+- Fixed silent replies on ESPHome voice satellites (for example Echo Dot
+  firmware that streams WAV over the native API). With barge-in off, the reply
+  was streamed at the model's native 24 kHz even when the satellite asked for
+  16 kHz, and Core rejected it with `Expected 16000 Hz, got 24000 Hz`. The TTS
+  entity now converts the stream to 16 kHz when that rate is requested.
+- Silent microphone input is no longer sent to the model as a turn when
+  barge-in is off. Live models tend to "hear" words in silence, often in an
+  unrelated language. A whole utterance below 0.5 % RMS now ends the pipeline
+  run silently, as an unrecognized turn does.
+
 - Added an optional **Listen for a follow-up only when the model needs more info**
   setting for Gemini, OpenAI, QwenCloud, and ElevenLabs Agents. When enabled,
   replies return the satellite to wake-word mode unless the model calls
