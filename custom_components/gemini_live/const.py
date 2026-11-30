@@ -18,6 +18,10 @@ CONF_THINKING_LEVEL = "thinking_level"
 CONF_SUPPORT_BARGE_IN = "support_barge_in"
 CONF_AFFECTIVE_DIALOG = "affective_dialog"
 CONF_RESPONSE_TIMEOUT = "response_timeout"
+CONF_PASS_LANGUAGE = "pass_language"
+CONF_PROACTIVE_AUDIO = "proactive_audio"
+CONF_CONTEXT_COMPRESSION = "context_compression"
+CONF_SAVE_INPUT_AUDIO = "save_input_audio"
 
 DEFAULT_MODEL = "gemini-3.1-flash-live-preview"
 DEFAULT_VOICE = "Puck"
@@ -31,6 +35,13 @@ DEFAULT_THINKING_LEVEL = "low"
 DEFAULT_SUPPORT_BARGE_IN = False
 DEFAULT_AFFECTIVE_DIALOG = False
 DEFAULT_RESPONSE_TIMEOUT = 30
+DEFAULT_PASS_LANGUAGE = False
+DEFAULT_PROACTIVE_AUDIO = False
+DEFAULT_CONTEXT_COMPRESSION = False
+DEFAULT_SAVE_INPUT_AUDIO = False
+# Debug WAV files of microphone input kept per entry (oldest removed first).
+SAVED_INPUT_AUDIO_LIMIT = 30
+SAVED_INPUT_AUDIO_DIR = "gemini_live_debug"
 MIN_RESPONSE_TIMEOUT = 15
 MAX_RESPONSE_TIMEOUT = 120
 PROVIDER_GEMINI = "gemini"

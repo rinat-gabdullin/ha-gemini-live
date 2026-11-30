@@ -16,6 +16,10 @@ from .const import (
     AVAILABLE_MODELS,
     AVAILABLE_VOICES_INFO,
     CONF_AFFECTIVE_DIALOG,
+    CONF_CONTEXT_COMPRESSION,
+    CONF_PASS_LANGUAGE,
+    CONF_PROACTIVE_AUDIO,
+    CONF_SAVE_INPUT_AUDIO,
     CONF_API_KEY,
     CONF_DETAILED_LOGGING,
     CONF_ELEVENLABS_AGENT_ID,
@@ -33,6 +37,10 @@ from .const import (
     CONF_TRANSCRIBE_GPT,
     CONF_VOICE,
     DEFAULT_AFFECTIVE_DIALOG,
+    DEFAULT_CONTEXT_COMPRESSION,
+    DEFAULT_PASS_LANGUAGE,
+    DEFAULT_PROACTIVE_AUDIO,
+    DEFAULT_SAVE_INPUT_AUDIO,
     DEFAULT_ENCOURAGE_WEB_SEARCH,
     DEFAULT_ENABLE_SOUND_RESPONSES,
     DEFAULT_FOLLOW_UP_ONLY_AFTER_QUESTION,
@@ -299,6 +307,10 @@ def _provider_schema(
             default=current.get(CONF_DETAILED_LOGGING, False),
         ): selector.BooleanSelector(),
         vol.Optional(
+            CONF_SAVE_INPUT_AUDIO,
+            default=current.get(CONF_SAVE_INPUT_AUDIO, DEFAULT_SAVE_INPUT_AUDIO),
+        ): selector.BooleanSelector(),
+        vol.Optional(
             transcribe_key,
             default=current.get(transcribe_key, default_transcribe),
         ): selector.BooleanSelector(),
@@ -365,6 +377,14 @@ def _provider_schema(
                 ),
             )
         ] = selector.BooleanSelector()
+        for key, default in (
+            (CONF_PASS_LANGUAGE, DEFAULT_PASS_LANGUAGE),
+            (CONF_PROACTIVE_AUDIO, DEFAULT_PROACTIVE_AUDIO),
+            (CONF_CONTEXT_COMPRESSION, DEFAULT_CONTEXT_COMPRESSION),
+        ):
+            fields[vol.Optional(key, default=current.get(key, default))] = (
+                selector.BooleanSelector()
+            )
     elif is_openai:
         fields[
             vol.Optional(

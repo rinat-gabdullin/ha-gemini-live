@@ -544,3 +544,30 @@ async def test_barge_in_listener_waits_after_normal_completion_and_can_be_cancel
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     assert task.cancelled()
+
+
+def test_gemini_config_leaves_new_options_out_by_default():
+    config = _gemini_config(_make_config())
+
+    assert config["input_audio_transcription"] == {}
+    assert "language_code" not in config["speech_config"]
+    assert "proactivity" not in config
+    assert "context_window_compression" not in config
+
+
+def test_gemini_config_passes_language_hints():
+    config = _gemini_config(_make_config(language="ru-RU"))
+
+    assert config["input_audio_transcription"] == {"language_codes": ["ru-RU"]}
+    # Speech synthesis takes an ISO 639-1 code.
+    assert config["speech_config"]["language_code"] == "ru"
+    assert config["speech_config"]["voice_config"]
+
+
+def test_gemini_config_proactive_audio_and_compression():
+    config = _gemini_config(
+        _make_config(proactive_audio=True, context_compression=True)
+    )
+
+    assert config["proactivity"] == {"proactive_audio": True}
+    assert config["context_window_compression"] == {"sliding_window": {}}

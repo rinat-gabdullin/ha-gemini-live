@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import AsyncIterable, Callable, Mapping
 import datetime
 import logging
+import os
 import struct
 import sys
 import time
@@ -30,6 +31,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import chat_session, llm
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 from homeassistant.helpers.issue_registry import (
     IssueSeverity,
     async_create_issue,
@@ -40,6 +42,16 @@ from .compat import supports_tts_interruption
 from .gemini import GeminiLiveClient, async_create_gemini_client
 from .live import LiveConfig, LiveTool, LiveToolResponse
 from .const import (
+    CONF_SAVE_INPUT_AUDIO,
+    DEFAULT_SAVE_INPUT_AUDIO,
+    SAVED_INPUT_AUDIO_DIR,
+    SAVED_INPUT_AUDIO_LIMIT,
+    CONF_CONTEXT_COMPRESSION,
+    CONF_PASS_LANGUAGE,
+    CONF_PROACTIVE_AUDIO,
+    DEFAULT_CONTEXT_COMPRESSION,
+    DEFAULT_PASS_LANGUAGE,
+    DEFAULT_PROACTIVE_AUDIO,
     CONF_API_KEY,
     CONF_AFFECTIVE_DIALOG,
     CONF_DETAILED_LOGGING,
@@ -103,6 +115,7 @@ from .runtime import (
 )
 from .utils import (
     PCM24kTo16kStreamResampler,
+    save_debug_wav,
     set_detailed_logging,
 )
 
@@ -594,6 +607,31 @@ class LiveModelSTT(SpeechToTextEntity):
         """Return provider-specific user-visible API errors."""
         return None
 
+    async def _async_save_input_audio(
+        self, turn_id: str, pcm: bytes, rms_pct: float
+    ) -> None:
+        """Keep the turn's microphone audio as a WAV file for troubleshooting.
+
+        Files go to the local media folder, so they can be played from the
+        Media panel. A failure is logged and never affects the turn.
+        """
+        media_dir = self.hass.config.media_dirs.get("local") or self.hass.config.path(
+            "media"
+        )
+        directory = os.path.join(media_dir, SAVED_INPUT_AUDIO_DIR)
+        name = (
+            f"{dt_util.now().strftime('%Y%m%d-%H%M%S')}_{turn_id}"
+            f"_rms{rms_pct:.1f}.wav"
+        )
+        try:
+            path = await self.hass.async_add_executor_job(
+                save_debug_wav, directory, name, pcm, SAVED_INPUT_AUDIO_LIMIT
+            )
+        except OSError as exc:
+            _LOGGER.warning("[turn=%s] could not save input audio: %s", turn_id, exc)
+            return
+        _LOGGER.warning("[turn=%s] saved input audio to %s", turn_id, path)
+
     def _set_detailed_logging(self, enabled: bool) -> None:
         """Set provider package logging verbosity."""
         set_detailed_logging(enabled)
@@ -783,6 +821,10 @@ class LiveModelSTT(SpeechToTextEntity):
             len(live_tools),
             len(system_instruction),
         )
+        entry_config = {**self.entry.data, **self.entry.options}
+        save_input_audio = bool(
+            entry_config.get(CONF_SAVE_INPUT_AUDIO, DEFAULT_SAVE_INPUT_AUDIO)
+        )
         live_config = LiveConfig(
             model=model,
             voice=voice,
@@ -791,15 +833,28 @@ class LiveModelSTT(SpeechToTextEntity):
             transcribe_output=transcribe_output,
             support_barge_in=support_barge_in,
             affective_dialog=bool(
-                {**self.entry.data, **self.entry.options}.get(
+                entry_config.get(
                     CONF_AFFECTIVE_DIALOG, DEFAULT_AFFECTIVE_DIALOG
                 )
             ),
             search_grounding=(self.supports_search_grounding and encourage_web_search),
             thinking_level=(
-                {**self.entry.data, **self.entry.options}.get(
+                entry_config.get(
                     CONF_THINKING_LEVEL,
                     DEFAULT_THINKING_LEVEL,
+                )
+            ),
+            language=(
+                metadata.language or None
+                if entry_config.get(CONF_PASS_LANGUAGE, DEFAULT_PASS_LANGUAGE)
+                else None
+            ),
+            proactive_audio=bool(
+                entry_config.get(CONF_PROACTIVE_AUDIO, DEFAULT_PROACTIVE_AUDIO)
+            ),
+            context_compression=bool(
+                entry_config.get(
+                    CONF_CONTEXT_COMPRESSION, DEFAULT_CONTEXT_COMPRESSION
                 )
             ),
         )
@@ -911,6 +966,9 @@ class LiveModelSTT(SpeechToTextEntity):
                 nonlocal audio_sent, silent_input
                 try:
                     input_energy = _PcmEnergy()
+                    saved_input: list[bytes] | None = (
+                        [] if save_input_audio else None
+                    )
                     first_chunk = True
                     audio_buffer = bytearray()
                     diagnostics_enabled = _LOGGER.isEnabledFor(logging.DEBUG)
@@ -950,6 +1008,8 @@ class LiveModelSTT(SpeechToTextEntity):
                                 len(dispatch_chunk),
                             )
                             input_energy.add(dispatch_chunk)
+                            if saved_input is not None:
+                                saved_input.append(dispatch_chunk)
                             await session.send_audio(dispatch_chunk)
                             audio_sent = True
 
@@ -964,6 +1024,8 @@ class LiveModelSTT(SpeechToTextEntity):
                             len(dispatch_chunk),
                         )
                         input_energy.add(dispatch_chunk)
+                        if saved_input is not None:
+                            saved_input.append(dispatch_chunk)
                         await session.send_audio(dispatch_chunk)
                         audio_sent = True
 
@@ -973,6 +1035,11 @@ class LiveModelSTT(SpeechToTextEntity):
                             turn_id,
                             chunk_count,
                             _analyse_pcm(b"".join(pcm_for_diag)),
+                        )
+
+                    if saved_input:
+                        await self._async_save_input_audio(
+                            turn_id, b"".join(saved_input), input_energy.rms_pct
                         )
 
                     if (

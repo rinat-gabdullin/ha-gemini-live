@@ -30,7 +30,11 @@
           "affective_dialog": "Affective dialog",
           "llm_hass_api": "LLM APIs",
           "transcribe_qwen": "Transcribe Qwen",
-          "transcribe_elevenlabs": "Transcribe ElevenLabs"
+          "transcribe_elevenlabs": "Transcribe ElevenLabs",
+          "save_input_audio": "Save microphone audio for troubleshooting",
+          "pass_language": "Pass the Assist language to Gemini",
+          "proactive_audio": "Proactive audio",
+          "context_compression": "Compress long conversations"
         },
         "data_description": {
           "api_key": "Audio, text, Home Assistant tool schemas, and tool results are sent to the selected provider.",
@@ -50,7 +54,11 @@
           "affective_dialog": "Let the model pick up on the tone and emotion in your voice and adapt its own speaking style to match, so replies sound more empathetic and natural. Only available on Gemini 2.5 Flash Native Audio Preview (12-2025).",
           "llm_hass_api": "Choose the Home Assistant LLM APIs whose tools the live model may use. Select Assist for smart-home control and Memory Management for long-term memory.",
           "transcribe_qwen": "Stream the spoken-response transcript from Qwen into Home Assistant.",
-          "transcribe_elevenlabs": "Stream the ElevenLabs agent's response text into Home Assistant. Disabling this gives the lowest reply-audio latency."
+          "transcribe_elevenlabs": "Stream the ElevenLabs agent's response text into Home Assistant. Disabling this gives the lowest reply-audio latency.",
+          "save_input_audio": "Save each voice turn's microphone audio as a WAV file in the media folder (gemini_live_debug), keeping the newest 30. Play them from the Media panel to hear what the model received. Enable only while troubleshooting.",
+          "pass_language": "Send the pipeline language to Gemini as a hint for recognizing your speech and as the language of spoken replies. Without it Gemini detects the language itself and may pick an unrelated one for unclear audio.",
+          "proactive_audio": "Let Gemini stay silent when the audio is not a request to it, such as background speech or noise. Model support varies; turn it off if sessions fail to start.",
+          "context_compression": "Let Gemini compress older parts of a long conversation with a sliding window, which bounds the input tokens billed per turn."
         }
       },
       "reconfigure": {
@@ -74,7 +82,11 @@
           "affective_dialog": "Affective dialog",
           "llm_hass_api": "LLM APIs",
           "transcribe_qwen": "Transcribe Qwen",
-          "transcribe_elevenlabs": "Transcribe ElevenLabs"
+          "transcribe_elevenlabs": "Transcribe ElevenLabs",
+          "save_input_audio": "Save microphone audio for troubleshooting",
+          "pass_language": "Pass the Assist language to Gemini",
+          "proactive_audio": "Proactive audio",
+          "context_compression": "Compress long conversations"
         },
         "data_description": {
           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
@@ -87,7 +99,11 @@
           "affective_dialog": "Let the model pick up on the tone and emotion in your voice and adapt its own speaking style to match, so replies sound more empathetic and natural. Only available on Gemini 2.5 Flash Native Audio Preview (12-2025).",
           "llm_hass_api": "Choose the Home Assistant LLM APIs whose tools the live model may use.",
           "transcribe_qwen": "Stream the spoken-response transcript from Qwen into Home Assistant.",
-          "transcribe_elevenlabs": "Stream the ElevenLabs agent's response text into Home Assistant. Disabling this gives the lowest reply-audio latency."
+          "transcribe_elevenlabs": "Stream the ElevenLabs agent's response text into Home Assistant. Disabling this gives the lowest reply-audio latency.",
+          "save_input_audio": "Save each voice turn's microphone audio as a WAV file in the media folder (gemini_live_debug), keeping the newest 30. Play them from the Media panel to hear what the model received. Enable only while troubleshooting.",
+          "pass_language": "Send the pipeline language to Gemini as a hint for recognizing your speech and as the language of spoken replies. Without it Gemini detects the language itself and may pick an unrelated one for unclear audio.",
+          "proactive_audio": "Let Gemini stay silent when the audio is not a request to it, such as background speech or noise. Model support varies; turn it off if sessions fail to start.",
+          "context_compression": "Let Gemini compress older parts of a long conversation with a sliding window, which bounds the input tokens billed per turn."
         }
       }
     },
@@ -122,7 +138,11 @@
           "affective_dialog": "Affective dialog",
           "llm_hass_api": "LLM APIs",
           "transcribe_qwen": "Transcribe Qwen",
-          "transcribe_elevenlabs": "Transcribe ElevenLabs"
+          "transcribe_elevenlabs": "Transcribe ElevenLabs",
+          "save_input_audio": "Save microphone audio for troubleshooting",
+          "pass_language": "Pass the Assist language to Gemini",
+          "proactive_audio": "Proactive audio",
+          "context_compression": "Compress long conversations"
         },
         "data_description": {
           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
@@ -135,7 +155,11 @@
           "affective_dialog": "Let the model pick up on the tone and emotion in your voice and adapt its own speaking style to match, so replies sound more empathetic and natural. Only available on Gemini 2.5 Flash Native Audio Preview (12-2025).",
           "llm_hass_api": "Choose the Home Assistant LLM APIs whose tools the live model may use. Select Assist for smart-home control and Memory Management for long-term memory.",
           "transcribe_qwen": "Stream the spoken-response transcript from Qwen into Home Assistant.",
-          "transcribe_elevenlabs": "Stream the ElevenLabs agent's response text into Home Assistant. Disabling this gives the lowest reply-audio latency."
+          "transcribe_elevenlabs": "Stream the ElevenLabs agent's response text into Home Assistant. Disabling this gives the lowest reply-audio latency.",
+          "save_input_audio": "Save each voice turn's microphone audio as a WAV file in the media folder (gemini_live_debug), keeping the newest 30. Play them from the Media panel to hear what the model received. Enable only while troubleshooting.",
+          "pass_language": "Send the pipeline language to Gemini as a hint for recognizing your speech and as the language of spoken replies. Without it Gemini detects the language itself and may pick an unrelated one for unclear audio.",
+          "proactive_audio": "Let Gemini stay silent when the audio is not a request to it, such as background speech or noise. Model support varies; turn it off if sessions fail to start.",
+          "context_compression": "Let Gemini compress older parts of a long conversation with a sliding window, which bounds the input tokens billed per turn."
         }
       }
     },

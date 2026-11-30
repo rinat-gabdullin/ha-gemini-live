@@ -282,6 +282,18 @@ def _gemini_config(config: LiveConfig) -> dict[str, Any]:
         }
     if config.transcribe_output:
         result["output_audio_transcription"] = {}
+    if config.language:
+        # Without hints Gemini detects the input language automatically and,
+        # for unclear audio, may settle on an unrelated one.
+        result["input_audio_transcription"] = {"language_codes": [config.language]}
+        result["speech_config"]["language_code"] = config.language.split("-")[0]
+    if config.proactive_audio:
+        # Lets the model stay silent for speech not addressed to it.
+        result["proactivity"] = {"proactive_audio": True}
+    if config.context_compression:
+        # A sliding window bounds the context, and so the input tokens billed
+        # per turn, in long conversations. Server defaults set the trigger.
+        result["context_window_compression"] = {"sliding_window": {}}
     if supports_affective_dialog(config.model) and config.affective_dialog:
         # Let the model read the tone and emotion in the user's voice and
         # adapt its own speaking style to match. The v1beta wire proto only

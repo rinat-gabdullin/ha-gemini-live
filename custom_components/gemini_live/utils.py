@@ -1,5 +1,6 @@
 """Utility functions for audio processing."""
 
+import contextlib
 import logging
 import struct
 
@@ -150,3 +151,24 @@ def _resample_24k_to_16k_pure(data: bytes) -> bytes:
         output.append(samples[i])
 
     return struct.pack(f"<{len(output)}h", *output)
+
+
+def save_debug_wav(directory: str, name: str, pcm: bytes, keep: int) -> str:
+    """Write 16 kHz mono PCM as WAV and keep only the newest ``keep`` files.
+
+    Blocking: call it from an executor.
+    """
+    import os  # noqa: PLC0415
+
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, name)
+    with open(path, "wb") as handle:
+        handle.write(pcm_to_wav(pcm, 16000))
+    saved = sorted(
+        (entry for entry in os.scandir(directory) if entry.name.endswith(".wav")),
+        key=lambda entry: entry.stat().st_mtime,
+    )
+    for stale in saved[: max(len(saved) - keep, 0)]:
+        with contextlib.suppress(OSError):
+            os.remove(stale.path)
+    return path

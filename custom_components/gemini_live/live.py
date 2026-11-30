@@ -29,6 +29,11 @@ class LiveConfig:
     affective_dialog: bool = False
     search_grounding: bool = False
     thinking_level: str | None = None
+    # Language of the Assist pipeline (BCP-47, e.g. "ru" or "en-US"), passed
+    # to the provider as a recognition and speech hint when enabled.
+    language: str | None = None
+    proactive_audio: bool = False
+    context_compression: bool = False
 
 
 @dataclass(slots=True)

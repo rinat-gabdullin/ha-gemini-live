@@ -18,6 +18,12 @@ from homeassistant.helpers.intent import IntentResponse
 from .gemini import GeminiLiveClient, async_create_gemini_client
 from .live import LiveConfig, LiveTool, LiveToolResponse
 from .const import (
+    CONF_CONTEXT_COMPRESSION,
+    CONF_PASS_LANGUAGE,
+    CONF_PROACTIVE_AUDIO,
+    DEFAULT_CONTEXT_COMPRESSION,
+    DEFAULT_PASS_LANGUAGE,
+    DEFAULT_PROACTIVE_AUDIO,
     CONF_API_KEY,
     CONF_AFFECTIVE_DIALOG,
     CONF_ENCOURAGE_WEB_SEARCH,
@@ -330,6 +336,19 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
             thinking_level=config.get(
                 CONF_THINKING_LEVEL,
                 DEFAULT_THINKING_LEVEL,
+            ),
+            language=(
+                user_input.language or None
+                if config.get(CONF_PASS_LANGUAGE, DEFAULT_PASS_LANGUAGE)
+                else None
+            ),
+            proactive_audio=bool(
+                config.get(CONF_PROACTIVE_AUDIO, DEFAULT_PROACTIVE_AUDIO)
+            ),
+            context_compression=bool(
+                config.get(
+                    CONF_CONTEXT_COMPRESSION, DEFAULT_CONTEXT_COMPRESSION
+                )
             ),
         )
 

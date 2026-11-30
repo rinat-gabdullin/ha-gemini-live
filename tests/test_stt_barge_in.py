@@ -1171,3 +1171,67 @@ async def test_silent_input_is_not_sent_as_a_turn(entity_class) -> None:
     assert turn is not None and turn.complete_conversation
     assert turn.assistant_text == ""
     assert client.close_count == 1
+
+
+def _run_turn(entity, mic):
+    return entity._async_run_audio_stream_sdk(
+        _metadata(), mic.chunks(), "k", "m", "v", "", False, False,
+        False, asyncio.Future(), "conversation-1", None,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_pipeline_language_reaches_live_config_only_when_enabled(
+    enabled: bool,
+) -> None:
+    hass = FakeHass()
+    entity, _session_manager, _turns = _make_entity(
+        hass,
+        {"api_key": "k", CONF_SUPPORT_BARGE_IN: False, "pass_language": enabled},
+        GeminiLiveSTT,
+    )
+    client = ScriptedClient(SilentSession(support_barge_in=False))
+    _bind_client(entity, client)
+    mic = MicStream()
+    mic.put(SILENT_MIC_CHUNK)
+    mic.close()
+
+    await asyncio.wait_for(_run_turn(entity, mic), 5)
+
+    assert client.captured_config.language == ("en" if enabled else None)
+
+
+@pytest.mark.asyncio
+async def test_input_audio_is_saved_for_troubleshooting(tmp_path, monkeypatch) -> None:
+    import os
+    import wave
+
+    monkeypatch.setattr("gemini_live.stt.SAVED_INPUT_AUDIO_LIMIT", 2)
+    hass = FakeHass()
+    hass.config.media_dirs = {"local": str(tmp_path)}
+
+    async def run_in_executor(func, *args):
+        return func(*args)
+
+    hass.async_add_executor_job = run_in_executor
+    entity, _session_manager, _turns = _make_entity(
+        hass,
+        {"api_key": "k", CONF_SUPPORT_BARGE_IN: False, "save_input_audio": True},
+        GeminiLiveSTT,
+    )
+    _bind_client(entity, ScriptedClient(SilentSession(support_barge_in=False)))
+
+    for _ in range(3):
+        mic = MicStream()
+        mic.put(SILENT_MIC_CHUNK)
+        mic.close()
+        await asyncio.wait_for(_run_turn(entity, mic), 5)
+        await asyncio.sleep(0.01)  # distinct modification times
+
+    saved = sorted(os.listdir(tmp_path / "gemini_live_debug"))
+    assert len(saved) == 2  # only the newest files are kept
+    assert all(name.endswith("_rms0.0.wav") for name in saved)
+    with wave.open(str(tmp_path / "gemini_live_debug" / saved[0]), "rb") as wav:
+        assert wav.getframerate() == 16000
+        assert wav.readframes(wav.getnframes()) == SILENT_MIC_CHUNK

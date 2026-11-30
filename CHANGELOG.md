@@ -4,6 +4,19 @@ All notable changes to Gemini Live for Home Assistant are documented here.
 
 ## Unreleased
 
+- Added Gemini options, all off by default:
+  - **Pass the Assist language to Gemini** sends the pipeline language as
+    `input_audio_transcription.language_codes` and
+    `speech_config.language_code`. Without it Gemini detects the language
+    itself and may settle on an unrelated one for unclear audio.
+  - **Proactive audio** (`proactivity.proactive_audio`) lets the model stay
+    silent for audio that is not a request to it. Model support varies.
+  - **Compress long conversations** enables Gemini's sliding-window
+    `context_window_compression`, bounding the input tokens billed per turn.
+- Added **Save microphone audio for troubleshooting**: each voice turn's
+  microphone audio is saved as a WAV file under the media folder
+  (`gemini_live_debug`), keeping the newest 30, to hear what the model received.
+
 - Fixed silent replies on ESPHome voice satellites (for example Echo Dot
   firmware that streams WAV over the native API). With barge-in off, the reply
   was streamed at the model's native 24 kHz even when the satellite asked for
